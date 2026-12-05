@@ -59,12 +59,38 @@ def diagnostics(work, evidence):
                 result = subprocess.run([kpse, name], capture_output=True, text=True, timeout=20)
                 print(name, result.stdout.strip() or "(not on default TeX search path)", file=out)
 
+def provision_tex(source, work, evidence, rscript):
+    tlmgr = shutil.which("tlmgr")
+    if not tlmgr:
+        raise SystemExit("TinyTeX setup did not expose tlmgr on PATH")
+    packages = ["courier", "makeindex"]
+    install = run([tlmgr, "install", *packages], work, evidence / "tex-install.log")
+    if install:
+        raise SystemExit(f"tlmgr install courier makeindex failed (exit {install})")
+    inventory = evidence / "tex-package-inventory.txt"
+    info = run([tlmgr, "info", "--only-installed", "--list", *packages], work, inventory)
+    listing = inventory.read_text(encoding="utf-8", errors="replace")
+    for name in ("courier", "makeindex"):
+        if not re.search(rf"(?m)^package:[ \t]+{name}[ \t]*$", listing):
+            raise SystemExit(f"tlmgr did not confirm {name} is installed")
+    for resource in ("pcrr8t.tfm", "pcrr8c.tfm"):
+        if resource not in listing:
+            raise SystemExit(f"TeX Live installed package listing lacks {resource}")
+    if info:
+        raise SystemExit(f"Could not read the installed TeX Live package list (exit {info})")
+    probe = run([rscript, "--vanilla", str(source / ".github/ci/tex-probe.R")],
+                work, evidence / "tex-probe.log")
+    if probe:
+        raise SystemExit(f"R TeX prerequisite probe failed (exit {probe}); see tex-probe.log")
+
+
 def main():
     source = Path.cwd()
     work = Path(os.environ["RUNNER_TEMP"]) / "cmcstatr-diagnostics"
     evidence = work / "evidence"
     evidence.mkdir(parents=True, exist_ok=True)
     r, rscript = shutil.which("R"), shutil.which("Rscript")
+    provision_tex(source, work, evidence, rscript)
     diagnostics(work, evidence)
     rc = run([r, "CMD", "build", str(source)], work, evidence / "build.log")
     archives = list(work.glob("CMCStatR_*.tar.gz"))
@@ -109,8 +135,14 @@ def main():
     doc = PdfReader(pdf, strict=True)
     if not doc.pages or not any((page.extract_text() or "").strip() for page in doc.pages):
         raise SystemExit("Reference manual has no readable text")
+    latex = checkdir / "Rdlatex.log"
+    latex_text = latex.read_text(encoding="utf-8", errors="replace") if latex.is_file() else ""
+    if not re.search(r"\([^()\r\n]*\bRd2\.ind\b", latex_text):
+        raise SystemExit("The full check did not record reading the generated Rd2.ind index")
+    if re.search(r"makeindex[^\r\n]*(?:failed|not found)", latex_text, re.I):
+        raise SystemExit("The full check recorded an indexing failure in Rdlatex.log")
     (evidence / "raw-status.txt").write_text(
-        f"R CMD check exit=0; Status: OK; readable reference manual: "
+        f"R CMD check exit=0; Status: OK; readable indexed reference manual: "
         f"{len(doc.pages)} pages, {pdf.stat().st_size} bytes.\n", encoding="utf-8")
     print((evidence / "raw-status.txt").read_text(), end="")
 
