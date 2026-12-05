@@ -2,9 +2,9 @@
 
 ![R version](https://img.shields.io/badge/R-%3E%3D%204.0-276DC3?logo=r)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Release](https://img.shields.io/badge/release-v1.3.0-009E73)
+![Release](https://img.shields.io/badge/candidate-v1.3.1-009E73)
 
-CMCStatR v1.3.0 is the first public beta of an R package for reproducible analysis of critical micelle concentration (CMC) from UV-Visible absorbance data. All breakpoint fitting uses **linear concentration**, never log-transformed concentration.
+CMCStatR v1.3.1 is a release candidate for an R package for reproducible analysis of critical micelle concentration (CMC) from UV-Visible absorbance data. All breakpoint fitting uses **linear concentration**, never log-transformed concentration.
 
 ## Requirements
 
@@ -15,20 +15,21 @@ packages ship with R.
 
 ## Install from a source archive
 
-Download the source package from the [v1.3.0 GitHub release](https://github.com/sapnaanam/CMCStatR/releases/tag/v1.3.0) and
-run the following commands from the download directory. Confirm the installed
+The currently published beta is [v1.3.0](https://github.com/sapnaanam/CMCStatR/releases/tag/v1.3.0).
+To install a local v1.3.1 candidate archive, run the following commands from
+the directory containing that archive. Confirm the installed
 dependency versions meet the requirements above.
 
 ```r
 install.packages(c("digest", "ggplot2", "lmtest", "openxlsx", "readxl", "segmented"))
-install.packages("CMCStatR_1.3.0.tar.gz", repos = NULL, type = "source")
+install.packages("CMCStatR_1.3.1.tar.gz", repos = NULL, type = "source")
 library(CMCStatR)
 ```
 
 ## Install from the GitHub release tag
 
-Use the tagged source to install v1.3.0. The downloadable archive is the
-locally verified installation route. Dependency builds from source may
+The command below installs the published v1.3.0 beta. A v1.3.1 tag
+installation will be available once that version is published. Dependency builds from source may
 require the platform's R build toolchain.
 
 ```r
@@ -93,7 +94,13 @@ summary and `summary(result)` for a compact tabular overview.
 
 `cmc_export_results()` writes the Excel workbook, self-contained Markdown
 report, figures, cleaned-data/audit companions, log, and session information. HTML and Word reports require rmarkdown and Pandoc. PDF
-report rendering also requires a working LaTeX installation.
+report rendering also requires a working LaTeX installation with pdflatex
+on the PATH visible to R. TinyTeX is one option on Windows, Linux and macOS.
+SVG figures use R's Cairo-backed grDevices::svg(). Use an R build with Cairo
+support and its runtime libraries on Linux. On macOS, CRAN R builds that
+link Cairo to X11 require XQuartz. On Windows, use a Cairo-enabled R build.
+Check the PDF engine with Sys.which("pdflatex") and the SVG device by
+creating a small SVG from the same R session used for analysis.
 
 ## Interpretation
 
@@ -149,7 +156,7 @@ CMCStatR is distributed under the [MIT license](LICENSE.md).
 
 ## Citation
 
-Anam, Sapna and Ghulam Akbar, Rubina (2026). CMCStatR: Critical Micelle Concentration Analysis from UV-Visible Data. R package version 1.3.0.
+Anam, Sapna and Ghulam Akbar, Rubina (2026). CMCStatR: Critical Micelle Concentration Analysis from UV-Visible Data. R package version 1.3.1.
 
 Run `citation("CMCStatR")` after installation for the current recommended
 citation.

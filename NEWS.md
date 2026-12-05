@@ -1,5 +1,14 @@
 # CMCStatR news
 
+## Version 1.3.1
+
+- Made the Monte Carlo failure-path test deterministic and retained real-fit
+  checks for noiseless null conditions.
+- Provisioned PDF and macOS SVG prerequisites in the three-platform workflow.
+- Added file-level checks of workbook, report and figure exports and documented
+  the external renderers.
+- Preserved the statistical implementation.
+
 ## Version 1.3.0
 
 - Updated authorship and the software citation.

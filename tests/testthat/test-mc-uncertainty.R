@@ -68,15 +68,63 @@ test_that("a single simulation returns the required result structure", {
   expect_true(is.logical(result$fit_success))
 })
 
+noiseless_null_design <- list(
+  id = 1, true_cmc = 0.5, n_points = 4,
+  concentration_min = 0, concentration_max = 1,
+  intercept = 0, slope_before = 1, slope_after = 1,
+  sigma = 0, seed = 1, has_breakpoint = FALSE
+)
+
 test_that("failed fits are retained rather than propagated", {
-  design <- list(id = 1, true_cmc = 0.5, n_points = 4,
-                 concentration_min = 0, concentration_max = 1,
-                 intercept = 0, slope_before = 1, slope_after = 1,
-                 sigma = 0, seed = 1, has_breakpoint = FALSE)
-  result <- CMCStatR:::mc_run_one_simulation(design)
+  local_mocked_bindings(
+    .cmc_fit_segmented = function(...) stop("injected segmented fitting error"),
+    .package = "CMCStatR"
+  )
+  result <- CMCStatR:::mc_run_one_simulation(noiseless_null_design)
   expect_equal(nrow(result), 1L)
+  expect_identical(result$id, 1L)
   expect_false(result$fit_success)
-  expect_true(is.character(result$error) && !is.na(result$error))
+  expect_identical(result$error, "injected segmented fitting error")
+  unavailable <- c("estimated_cmc", "ci_lower", "ci_upper", "ci_covers_true",
+                   "absolute_error", "davies_statistic", "davies_p_value",
+                   "R_squared", "Adjusted_R_squared", "RMSE", "RSS", "AIC", "BIC")
+  expect_true(all(is.na(result[unavailable])))
+
+  combined <- mc_summarize_results(result)
+  expect_equal(combined$total_simulations, 1L)
+  expect_equal(combined$successful_fits, 0L)
+  expect_equal(combined$failed_fits, 1L)
+  expect_equal(combined$convergence_rate, 0)
+  expect_true(is.na(combined$false_positive_rate))
+  expect_equal(combined$all_attempt_false_positive_rate, 0)
+})
+
+test_that("the real noiseless null fit respects the reporting contract", {
+  result <- CMCStatR:::mc_run_one_simulation(noiseless_null_design)
+  expect_equal(nrow(result), 1L)
+  expect_false(result$has_breakpoint)
+  expect_identical(result$fit_success, is.finite(result$estimated_cmc))
+  expect_type(result$error, "character")
+  if (result$fit_success) {
+    expect_true(is.na(result$error))
+    expect_true(all(is.finite(c(result$ci_lower, result$ci_upper))))
+  } else {
+    expect_true(all(is.na(result[c("estimated_cmc", "ci_lower", "ci_upper")])))
+  }
+  expect_true(all(is.na(result[c("absolute_error", "ci_covers_true")])))
+
+  combined <- mc_summarize_results(result)
+  expect_equal(combined$total_simulations, 1L)
+  expect_equal(combined$successful_fits, as.integer(result$fit_success))
+  expect_equal(combined$failed_fits, as.integer(!result$fit_success))
+  expect_equal(combined$convergence_rate, as.numeric(result$fit_success))
+  expect_true(all(is.na(combined[c("bias", "RMSE", "ci_coverage_rate")])))
+
+  eligible <- result$fit_success && is.finite(result$davies_p_value)
+  rejected <- eligible && result$davies_p_value < 0.05
+  expect_equal(combined$false_positive_rate,
+               if (eligible) as.numeric(rejected) else NA_real_)
+  expect_equal(combined$all_attempt_false_positive_rate, as.numeric(rejected))
 })
 
 test_that("summary uses eligible denominators and never produces NaN", {

@@ -17,7 +17,7 @@ jobs:
           - {os: macos-latest, r: 'release'}
           - {os: ubuntu-latest, r: 'release'}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: r-lib/actions/setup-r@v2
         with:
           r-version: ${{ matrix.config.r }}
@@ -27,6 +27,31 @@ jobs:
         with:
           extra-packages: any::rcmdcheck, any::shiny
           needs: check
+      - uses: r-lib/actions/setup-tinytex@v2
+      - name: Install the macOS X11 runtime
+        if: runner.os == 'macOS'
+        run: brew list --cask xquartz >/dev/null 2>&1 || brew install --cask xquartz
+      - name: Probe renderers from R
+        shell: Rscript {0}
+        run: |
+          stopifnot(rmarkdown::pandoc_available(), nzchar(Sys.which("pdflatex")),
+                    capabilities("cairo"))
+          print(rmarkdown::pandoc_version())
+          print(Sys.which("pdflatex"))
+          print(extSoftVersion())
+          print(La_library())
+          svg <- tempfile(fileext = ".svg")
+          grDevices::svg(svg)
+          graphics::plot(1)
+          grDevices::dev.off()
+          stopifnot(file.exists(svg), file.size(svg) > 0L)
+          report <- tempfile(fileext = ".md")
+          writeLines("# PDF renderer probe", report)
+          rendered <- rmarkdown::render(report, output_format = "pdf_document", quiet = TRUE)
+          stopifnot(file.exists(rendered), file.size(rendered) > 0L)
       - name: Check package
-        run: rcmdcheck::rcmdcheck(args = c('--no-manual'), error_on = 'error')
+        env:
+          NOT_CRAN: 'true'
+          CMCSTATR_REQUIRE_FULL_EXPORTS: 'true'
+        run: rcmdcheck::rcmdcheck(error_on = 'error', check_dir = file.path(Sys.getenv('RUNNER_TEMP'), 'cmcstatr-check'))
         shell: Rscript {0}

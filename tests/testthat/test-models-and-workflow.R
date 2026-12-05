@@ -52,7 +52,44 @@ test_that("analysis, plot, and export complete for a valid Excel workbook", {
   expect_match(result$interpretation, "statistical evidence of a change in slope")
   expect_match(result$interpretation, "requires appropriate experimental evidence")
   expect_true(any(readLines(files[["markdown"]]) == result$interpretation))
-  expect_true(dir.exists(files[["figures"]]))
+  pdf_engine <- nzchar(Sys.which("pdflatex"))
+  pandoc <- requireNamespace("rmarkdown", quietly = TRUE) && rmarkdown::pandoc_available()
+  strict <- identical(Sys.getenv("CMCSTATR_REQUIRE_FULL_EXPORTS"), "true")
+  if (strict) {
+    expect_true(pandoc)
+    expect_true(pdf_engine)
+    expect_true(capabilities("cairo"))
+  }
+
+  workbook <- files[["workbook"]]
+  expect_true(file.size(workbook) > 0)
+  expect_true("Bootstrap" %in% readxl::excel_sheets(workbook))
+  expect_equal(readxl::read_excel(workbook, sheet = "Bootstrap")$CMC,
+               result$bootstrap$estimates)
+  expect_true(file.size(files[["markdown"]]) > 0)
+
+  figure <- file.path(files[["figures"]], "main_CMC")
+  png <- paste0(figure, ".png")
+  fig_pdf <- paste0(figure, ".pdf")
+  svg <- paste0(figure, ".svg")
+  expect_true(all(file.size(c(png, fig_pdf, svg)) > 0))
+  expect_identical(readBin(png, "raw", n = 8L),
+                   as.raw(c(137, 80, 78, 71, 13, 10, 26, 10)))
+  expect_identical(rawToChar(readBin(fig_pdf, "raw", n = 5L)), "%PDF-")
+  expect_true(any(grepl("<svg[[:space:]>]", readLines(svg, n = 12L))))
+
+  if (pandoc || strict) {
+    html <- file.path(output, "CMCStatR_report.html")
+    word <- file.path(output, "CMCStatR_report.docx")
+    expect_true(all(file.size(c(html, word)) > 0))
+    expect_true(any(grepl("<html[[:space:]>]", readLines(html, n = 12L), ignore.case = TRUE)))
+    expect_true("word/document.xml" %in% utils::unzip(word, list = TRUE)$Name)
+  }
+  if ((pandoc && pdf_engine) || strict) {
+    pdf <- file.path(output, "CMCStatR_report.pdf")
+    expect_true(file.size(pdf) > 0)
+    expect_identical(rawToChar(readBin(pdf, "raw", n = 5L)), "%PDF-")
+  }
 })
 
 test_that("parallel bootstrap requests are explicitly reported as serial", {
@@ -60,4 +97,23 @@ test_that("parallel bootstrap requests are explicitly reported as serial", {
     CMCStatR:::.cmc_bootstrap(cmc_breakpoint_fixture(), reps = 200L, seed = 42L, parallel = TRUE, ncpus = 2L),
     "not implemented"
   )
+})
+
+
+test_that("missing optional renderer leaves Markdown and explains omitted reports", {
+  if (requireNamespace("rmarkdown", quietly = TRUE)) {
+    local_mocked_bindings(pandoc_available = function(...) FALSE, .package = "rmarkdown")
+  }
+  output <- tempfile("cmc_no_renderer_")
+  dir.create(output)
+  markdown <- file.path(output, "CMCStatR_report.md")
+  writeLines("# Synthetic report", markdown)
+
+  expect_false(CMCStatR:::.cmc_render_reports(markdown, output))
+  expect_identical(readLines(markdown), "# Synthetic report")
+  expect_match(readLines(file.path(output, "report_rendering_note.txt")),
+               "Optional reports were not rendered")
+  expect_false(any(file.exists(file.path(
+    output, paste0("CMCStatR_report.", c("html", "docx", "pdf"))
+  ))))
 })
