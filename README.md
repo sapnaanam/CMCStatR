@@ -1,124 +1,155 @@
-
 # CMCStatR
 
-### Critical Micelle Concentration Analysis from UV-Visible Data
+![R version](https://img.shields.io/badge/R-%3E%3D%204.0-276DC3?logo=r)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+![Release](https://img.shields.io/badge/release-v1.3.0-009E73)
 
-![Language](https://img.shields.io/badge/Language-R-276DC3?logo=r)
-![Research](https://img.shields.io/badge/Research-Physical%20Chemistry-blue)
-![Status](https://img.shields.io/badge/Status-Research%20Validation-orange)
-![Development](https://img.shields.io/badge/Development-Active-brightgreen)
+CMCStatR v1.3.0 is the first public beta of an R package for reproducible analysis of critical micelle concentration (CMC) from UV-Visible absorbance data. All breakpoint fitting uses **linear concentration**, never log-transformed concentration.
 
-## Overview
+## Requirements
 
-CMCStatR is an R-based scientific software package designed to support reproducible statistical estimation of critical micelle concentration (CMC) from UV-Visible spectroscopic data.
+CMCStatR declares R 4.0.0 or later. The release candidate was verified on
+Windows with R 4.3.1. Required packages are digest, ggplot2 (at least 3.4.0),
+lmtest, openxlsx, readxl, and segmented (at least 2.1-1). The stats and utils
+packages ship with R.
 
-The project integrates physical chemistry, chemometrics, statistical modelling, scientific programming, and reproducible research to provide a structured framework for investigating surfactant micellization and related physicochemical phenomena.
+## Install from a source archive
 
-## Research Objectives
+Download the source package from the [v1.3.0 GitHub release](https://github.com/sapnaanam/CMCStatR/releases/tag/v1.3.0) and
+run the following commands from the download directory. Confirm the installed
+dependency versions meet the requirements above.
 
-- Improve the reproducibility of critical micelle concentration estimation.
-- Reduce dependence on subjective graphical breakpoint identification.
-- Integrate statistical diagnostics and uncertainty assessment.
-- Support transparent and auditable experimental data analysis.
-- Facilitate reproducible scientific reporting.
+```r
+install.packages(c("digest", "ggplot2", "lmtest", "openxlsx", "readxl", "segmented"))
+install.packages("CMCStatR_1.3.0.tar.gz", repos = NULL, type = "source")
+library(CMCStatR)
+```
 
-## Statistical Methodology
+## Install from the GitHub release tag
 
-The developed computational framework incorporates:
+Use the tagged source to install v1.3.0. The downloadable archive is the
+locally verified installation route. Dependency builds from source may
+require the platform's R build toolchain.
 
-- Segmented regression for breakpoint estimation.
-- Exhaustive two-line residual sum of squares (RSS) estimation.
-- Davies' test for statistical evidence of a breakpoint.
-- Bootstrap percentile and bias-corrected and accelerated (BCa) intervals for the two-line RSS estimator.
-- Leave-one-out sensitivity analysis.
-- Statistical model comparison and diagnostic evaluation.
-- Breakpoint estimation using linear concentration values.
+```r
+install.packages("remotes")
+remotes::install_github("sapnaanam/CMCStatR@v1.3.0")
+library(CMCStatR)
+```
 
-## Key Features
+## Quick start
 
-| Component | Functionality |
-|---|---|
-| Data Import | Structured Excel-based experimental data intake |
-| Statistical Modelling | Segmented regression and two-line RSS estimation |
-| Uncertainty Analysis | Bootstrap and leave-one-out sensitivity assessment |
-| Diagnostics | Statistical model evaluation |
-| Data Visualization | Scientific plots and graphical summaries |
-| Automated Reporting | Excel and Markdown research reports |
-| Reproducibility | Input auditing, SHA-256 checksums and session information |
-| User Interface | Interactive R Shiny application |
+```r
+library(CMCStatR)
+path <- system.file(
+    "extdata",
+    "example_CMC.xlsx",
+    package = "CMCStatR"
+)
 
-## Computational Workflow
+result <- cmc_analyze(path)
+cmc_export_results(result, "CMC_results")
+```
 
-| Stage | Scientific Process |
-|:---:|---|
-| 01 | UV-Visible Experimental Data |
-| 02 | Data Import and Validation |
-| 03 | Input Audit and Reproducibility |
-| 04 | Statistical Breakpoint Modelling |
-| 05 | Statistical Diagnostics |
-| 06 | Uncertainty and Sensitivity Analysis |
-| 07 | CMC Estimation and Interpretation |
-| 08 | Scientific Visualization and Reporting |
+The input workbook must have exactly one concentration column and one absorbance column. Column names are matched case-insensitively (`Concentration`, `Absorbance`). For a workbook with multiple sheets, choose the data sheet explicitly: `cmc_analyze(path, sheet = "Data")`.
 
-## Research Applications
+## Input audit and reproducibility
 
-Potential research applications include:
+Before fitting, CMCStatR records the source row count, retained and removed
+rows, exact duplicate rows, missing rows, Unicode and ordinary-whitespace
+cleaning, the selected worksheet, detected column names, import warnings, and
+whether concentrations were reordered. It retains a first/last-ten-row preview
+of the cleaned data, a replicate summary, and a SHA-256 checksum of the exact
+cleaned dataset used for analysis. These audit details are available in
+`result$input_audit`, printed in the console summary, and included in the
+Excel and Markdown exports.
 
-- Physical and colloidal chemistry
-- Surfactant micellization
-- Drug-surfactant interactions
-- Micellar drug solubilization
-- UV-Visible spectroscopic data analysis
-- Pharmaceutical and formulation research
-- Chemometrics
-- Reproducible computational research
+`cmc_export_results(result, "CMC_results")` also writes optional companion
+files by default: `cleaned_data.csv`, `cleaned_data.xlsx`, `removed_rows.csv`,
+and `audit_log.txt`. Set `audit_exports = FALSE` to omit those companion files.
 
-## Technologies
+`example_CMC.xlsx` contains 24 fully synthetic observations with concentration
+in mol/L and absorbance in AU. The simulated slope change is at 0.0065 mol/L.
+The [generation script](inst/extdata/generate_example_CMC.R) and
+[provenance record](inst/extdata/example_CMC_provenance.md) document the model
+and seed. The dataset illustrates the workflow and provides no experimental
+evidence of micellization. Replace `path` with your own `.xls` or `.xlsx` workbook for an
+experimental analysis.
 
-- R programming
-- R Shiny
-- ggplot2
-- Segmented regression
-- Statistical computing
-- Bootstrap resampling
-- Scientific data visualization
-- Reproducible reporting
+`cmc_app()` provides file browsing, progress feedback, results, figure preview, and downloads without editing R code. Shiny is optional. Launch the interface in an interactive R session.
 
-## Development and Validation Status
+```r
+install.packages("shiny")
+CMCStatR::cmc_app()
+```
 
-CMCStatR is currently under active research development and scientific validation.
+## What the analysis returns
 
-The software framework incorporates statistical modelling, diagnostic procedures, uncertainty assessment, reproducibility controls, and automated reporting.
+`cmc_analyze()` returns a `cmc_result` object. Its principal components are the
+segmented-regression estimate, Davies' test, exhaustive two-line sensitivity
+fit, bootstrap and leave-one-out summaries, diagnostics, model comparison,
+input audit, and reproducibility record. Use `print(result)` for a concise
+summary and `summary(result)` for a compact tabular overview.
 
-Simulation-based evaluation and experimental validation form part of the ongoing research programme. Statistical performance, including interval coverage, remains under evaluation.
+`cmc_export_results()` writes the Excel workbook, self-contained Markdown
+report, figures, cleaned-data/audit companions, log, and session information. HTML and Word reports require rmarkdown and Pandoc. PDF
+report rendering also requires a working LaTeX installation.
 
-This repository serves as a public academic project showcase. The complete development source code and unpublished experimental datasets are not currently distributed through this repository.
+## Interpretation
 
-A formal software release and associated scientific manuscript are planned following completion of validation and release preparation.
+Davies' test evaluates statistical evidence of a slope change. When its
+p-value is below 0.05, the segmented breakpoint is the primary statistical
+estimate. Chemical interpretation as micellization requires appropriate
+experimental evidence. With weaker statistical evidence, treat fitted
+breakpoints as exploratory. CMCStatR integrates established methods in a
+reproducible CMC workflow.
 
-## Developer
+Monte Carlo summaries retain the condition flag and report breakpoint error
+and coverage as NA when no true breakpoint exists. For null simulations,
+use convergence, failures, and Davies false-positive rates. Restrict plots of
+breakpoint bias, RMSE, or coverage to breakpoint-present conditions. Simulation
+findings apply to the evaluated designs.
 
-**Sapna Anam**
+Bootstrap percentile and BCa intervals are calculated from validated resamples
+of the exhaustive two-line RSS estimator; they are a sensitivity analysis and
+not confidence intervals for the segmented-regression primary estimate.
+Leave-one-out summaries include only finite breakpoints inside the observed
+concentration range.
 
-- M.Phil Physical Chemistry — CGPA 4.00/4.00
-- BS Chemistry — Silver Medalist and Second Position Holder
-- Scientific Software Developer
-- Research interests: Physical Chemistry, Colloidal Chemistry, Chemometrics, Scientific Computing and Reproducible Research
+## Troubleshooting
 
-**GitHub:** [sapnaanam](https://github.com/sapnaanam)
+| Situation | What to do |
+|:--|:--|
+| Workbook has multiple sheets | Specify `sheet = "Data"` in `cmc_analyze()`, or select the worksheet in the optional Shiny interface. |
+| Numeric import error | Check the reported row and column, including hidden Unicode spaces or text values. |
+| No primary CMC reported | Review Davies' test and report the fitted breakpoint only as exploratory when the test is not significant. |
+| Bootstrap is slow | Use the default 1,000 resamples for final analyses; development checks may use the supported minimum of 200. |
+| Large dataset | The BCa interval includes leave-one-observation-out jackknife refits, so runtime grows with the number of rows. |
 
-## Academic Collaboration
+## Support and contributing
 
-Academic research collaboration and scientific discussion concerning statistical methodology, surfactant chemistry, spectroscopic analysis, and computational research are welcome.
+Use the [GitHub issue tracker](https://github.com/sapnaanam/CMCStatR/issues). Please read [SUPPORT.md](SUPPORT.md) before opening an issue, and see
+[CONTRIBUTING.md](CONTRIBUTING.md) for contribution and scientific-safeguard
+guidance. Report security concerns privately as described in [SECURITY.md](SECURITY.md).
 
-## Citation and Availability
+## Authors and contributions
 
-Formal software citation, versioned release information, and persistent research identifiers will be provided following release preparation.
+Sapna Anam (Physical Chemistry) led software development and is the sole
+package maintainer. Rubina Ghulam Akbar (Statistics) provided ongoing
+statistical consultation, discussed results at different stages of development,
+and advised on statistical decisions that informed the methodology.
 
-## Disclaimer
+Sapna Anam: [ORCID 0009-0000-2861-7481](https://orcid.org/0009-0000-2861-7481).
 
-CMCStatR is research software undergoing scientific validation. Its outputs require appropriate statistical and physicochemical interpretation.
+Rubina Ghulam Akbar: [ORCID 0009-0005-6723-0390](https://orcid.org/0009-0005-6723-0390).
 
----
+## License
 
-**CMCStatR | Physical Chemistry · Chemometrics · Scientific Computing · Reproducible Research**
+CMCStatR is distributed under the [MIT license](LICENSE.md).
+
+## Citation
+
+Anam, Sapna and Ghulam Akbar, Rubina (2026). CMCStatR: Critical Micelle Concentration Analysis from UV-Visible Data. R package version 1.3.0.
+
+Run `citation("CMCStatR")` after installation for the current recommended
+citation.

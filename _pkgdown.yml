@@ -1,0 +1,33 @@
+template:
+  bootstrap: 5
+
+home:
+  title: CMCStatR
+  description: Reproducible critical micelle concentration analysis from UV-Visible data.
+
+authors:
+  Sapna Anam:
+    href: https://orcid.org/0009-0000-2861-7481
+  Rubina Ghulam Akbar:
+    href: https://orcid.org/0009-0005-6723-0390
+
+navbar:
+  structure:
+    left: [intro, reference, articles, news]
+    right: [github]
+
+reference:
+  - title: Analysis workflow
+    contents:
+      - cmc_analyze
+      - cmc_import_excel
+      - cmc_clean_data
+  - title: Outputs
+    contents:
+      - cmc_export_results
+      - cmc_plot_main
+      - print.cmc_result
+      - summary.cmc_result
+  - title: Optional interface
+    contents:
+      - cmc_app

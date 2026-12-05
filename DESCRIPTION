@@ -1,0 +1,35 @@
+Package: CMCStatR
+Type: Package
+Title: Critical Micelle Concentration Analysis from UV-Visible Data
+Version: 1.3.0
+Authors@R: c(
+    person(
+        given = "Sapna",
+        family = "Anam",
+        role = c("aut", "cre"),
+        email = "sapnaanam46@gmail.com",
+        comment = c(ORCID = "0009-0000-2861-7481")
+    ),
+    person(
+        given = "Rubina",
+        family = "Ghulam Akbar",
+        role = "aut",
+        comment = c(ORCID = "0009-0005-6723-0390")
+    )
+    )
+Description: A reproducible workflow for estimating critical micelle
+    concentration from UV-Visible absorbance data. It provides segmented
+    regression, an exhaustive two-line residual-sum-of-squares model,
+    bootstrap and leave-one-out uncertainty analyses, diagnostics,
+    publication-quality figures, reports, and a Shiny interface.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Depends: R (>= 4.0.0)
+Imports: digest, ggplot2 (>= 3.4.0), lmtest, openxlsx, readxl,
+    segmented (>= 2.1-1), stats, utils
+Suggests: knitr, rmarkdown, shiny, testthat (>= 3.0.0)
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+NeedsCompilation: no

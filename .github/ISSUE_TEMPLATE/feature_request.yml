@@ -1,0 +1,21 @@
+name: Feature request
+description: Propose a usability, documentation, or methodology enhancement
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: Problem to solve
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Proposed change
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Does this alter statistical methodology or reported numerical outputs?
+      options: ["No", "Yes", "Unsure"]
+    validations:
+      required: true

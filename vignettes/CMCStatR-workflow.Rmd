@@ -1,0 +1,374 @@
+---
+title: "CMCStatR workflow: reproducible CMC analysis from UV-Visible data"
+author:
+  - 'Sapna Anam ([ORCID 0009-0000-2861-7481](https://orcid.org/0009-0000-2861-7481))'
+  - 'Rubina Ghulam Akbar ([ORCID 0009-0005-6723-0390](https://orcid.org/0009-0005-6723-0390))'
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{CMCStatR workflow: reproducible CMC analysis from UV-Visible data}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+## Purpose and scope
+
+CMCStatR provides a reproducible, file-to-report workflow for estimating the
+critical micelle concentration (CMC) from UV-Visible absorbance measurements.
+It is designed for experiments in which absorbance changes slope as surfactant
+concentration crosses a transition region. The package retains the original
+observations, records data exclusions, fits complementary breakpoint models,
+quantifies uncertainty and sensitivity, creates publication-oriented figures,
+and exports the numerical results needed for reporting.
+
+The analysis uses the concentration scale supplied in the workbook. Do not
+log-transform concentration before importing it unless that transformed scale
+is the scientifically prespecified scale for the experiment; CMCStatR's model
+and figures otherwise use linear concentration directly.
+
+The segmented-regression breakpoint is the package's prespecified inferential
+estimate. Davies' test evaluates evidence for a change in slope. An exhaustive
+two-line residual-sum-of-squares (RSS) fit provides a complementary descriptive
+sensitivity estimate. Bootstrap intervals are for that validated two-line
+sensitivity estimator; they are not confidence intervals for the segmented
+primary estimate.
+
+## Installation
+
+Install the local source package from the folder containing the downloaded or
+built tarball. The following example assumes version 1.3.0 is in the current
+working directory.
+
+```{r install, eval=FALSE}
+install.packages("CMCStatR_1.3.0.tar.gz", repos = NULL, type = "source")
+```
+
+```{r load-package}
+library(CMCStatR)
+```
+
+For development from the source directory, install with your usual R package
+development workflow and then attach the package with `library(CMCStatR)`.
+The optional Shiny interface requires the `shiny` package; the analytical
+workflow described here does not.
+
+## Required Excel input
+
+`cmc_analyze()` reads the only worksheet in a single-sheet `.xls` or `.xlsx`
+file. For a multi-sheet workbook, select the intended worksheet explicitly,
+for example `cmc_analyze(path, sheet = "Data")`. The selected worksheet must
+contain exactly two columns, with these headings (matching
+is case-insensitive and ignores surrounding spaces):
+
+| Column | Required content |
+|:--|:--|
+| `Concentration` | Numeric surfactant concentration in one stated unit throughout the experiment. |
+| `Absorbance` | Numeric UV-Visible absorbance measured under the corresponding experimental conditions. |
+
+There must be no extra columns on the selected worksheet. Use one concentration unit
+per workbook, record that unit in the laboratory notebook and manuscript, and
+state it in the final figure axis label or caption. CMCStatR checks for missing
+or non-numeric values, negative concentrations, negative absorbances, and
+duplicated concentration/absorbance pairs. It retains an audit table of rows
+removed during cleaning. At least eight usable observations and six distinct
+concentrations are needed for stable breakpoint fitting.
+
+### Reproducible worked example
+
+CMCStatR includes `example_CMC.xlsx`, a reproducible simulated UV-Visible
+dataset of 24 observations with a simulated slope change at 0.0065 mol/L
+and Gaussian measurement noise. Concentration is in mol/L and absorbance is
+in AU. The packaged script and provenance record are
+`generate_example_CMC.R` and `example_CMC_provenance.md` in
+`extdata`. This example illustrates the workflow. Chemical micellization
+requires independent experimental evidence. It has the same two-column structure required of
+an experimental workbook. Locate it after installation with `system.file()`.
+
+```{r example-data}
+path <- system.file(
+    "extdata",
+    "example_CMC.xlsx",
+    package = "CMCStatR"
+)
+
+```
+
+For a real experiment, replace `path` with the path to the workbook exported
+from the laboratory data system. Inspect the workbook before analysis to make
+sure that the first row is the header, concentrations are ordered consistently,
+and there are sufficient observations on both sides of the anticipated
+transition.
+
+## Import, inspect, and analyse
+
+Import and cleaning can be run separately when an audit of the source workbook
+is desired. `cmc_analyze()` performs these steps itself, so separate calls are
+not required for the normal workflow.
+
+```{r import-and-clean}
+raw <- cmc_import_excel(path)
+cleaned <- cmc_clean_data(raw)
+
+cleaned$data
+cleaned$removed
+cleaned$summary
+```
+
+Run the complete analysis with a fixed seed so bootstrap results can be
+reproduced. One thousand resamples is the usual publication-oriented setting;
+the worked example uses the same value. The optional `remove_outliers` setting
+is `FALSE` by default. Use it only with a prespecified, scientifically
+defensible reason and report the removal audit.
+
+```{r analyse, results='hide'}
+result <- cmc_analyze(
+  path,
+  bootstrap_reps = 1000,
+  seed = 20260712,
+  remove_outliers = FALSE
+)
+```
+
+`result` is an object of class `cmc_result`. It includes the cleaned data,
+exploratory summaries, fitted models, uncertainty analyses, diagnostics,
+comparison table, scientific interpretation, analysis log, and session
+information. The object is intended to be inspected rather than modified.
+
+## Primary result and scientific interpretation
+
+### `primary_estimate`
+
+```{r primary-estimate}
+result$primary_estimate
+```
+
+`primary_estimate` is the segmented-regression CMC only when Davies' test is
+statistically significant at alpha = 0.05. It is `NA` when the evidence for a
+breakpoint is not statistically significant. This convention prevents a
+numerically fitted bend from being presented as a confirmed inferential CMC
+when the data do not support a slope change.
+
+### `interpretation`
+
+```{r interpretation}
+cat(result$interpretation)
+```
+
+The interpretation is a report-ready summary of the Davies result, segmented
+estimate and interval when supported, the two-line sensitivity estimate, and
+the bootstrap sensitivity interval. It is useful as a starting point for a
+methods report, but it does not replace inspection of the data, experimental
+context, or a manuscript's prespecified analysis plan.
+
+### Significant and non-significant Davies' tests
+
+```{r davies}
+result$segmented$davies
+```
+
+When the Davies p-value is below 0.05, the data provide evidence against a
+single linear relationship in favour of a change in slope. In that case report
+the segmented estimate, its model-based confidence interval, the concentration
+unit, the Davies p-value, and the number of observations. The primary figure
+marks the segmented estimate and its interval. Interpreting the slope change
+as chemical micellization requires appropriate experimental evidence.
+
+When the Davies p-value is 0.05 or greater, the primary estimate is unavailable. The segmented breakpoint and any two-line fit may still be
+shown as exploratory descriptive results, with the non-significant test stated
+plainly. Additional measurements around the expected transition, rather than
+post-hoc model selection, are generally the appropriate response to limited
+evidence.
+
+## Model comparison and segmented regression
+
+```{r comparison}
+result$comparison
+result$segmented$estimate
+result$segmented$confidence_interval
+result$segmented$coefficients
+result$segmented$metrics
+```
+
+`comparison` contains the segmented regression, exhaustive two-line RSS fit,
+bootstrap median for the two-line estimator, and leave-one-out average. For
+fitted models it reports available CMC, residual and information-criterion
+quantities. Compare these values as complementary descriptions of the same
+data, not as interchangeable inferential procedures. In particular, the
+segmented fit remains the primary result only under a significant Davies test.
+
+The segmented component contains the fitted model, estimated breakpoint,
+standard error, gradient confidence interval, Davies statistic and
+p-value, convergence summary, coefficients, and fit metrics. Its breakpoint
+is the concentration at which the fitted slope changes. Review its confidence
+interval for precision, but interpret it together with the scatter plot and
+Davies result; a narrow interval does not itself establish evidence for a
+breakpoint.
+
+The exhaustive two-line fit searches permissible splits while requiring points
+on both sides. Its intersection is retained only when finite, positive, and
+inside the observed concentration range. A rejected intersection is recorded
+as `NA`, rather than reported as a physically implausible CMC.
+
+## Bootstrap uncertainty
+
+```{r bootstrap}
+result$bootstrap[c(
+  "estimator", "successful", "attempts", "median", "mean",
+  "percentile_CI", "BCa_CI"
+)]
+result$bootstrap$plot
+```
+
+The bootstrap repeatedly resamples the cleaned observations and calculates the
+exhaustive two-line RSS intersection. Resampled intersections must be finite,
+positive, and lie within the observed concentration range; invalid draws are
+not included. `successful` is the number of accepted resamples and should
+equal the requested number. `attempts` gives the total draws required, which
+can flag data that yield unstable intersections.
+
+The percentile and BCa intervals describe uncertainty for the **two-line
+sensitivity estimator**. They should not be relabelled as confidence intervals
+for the segmented primary estimate. A broad, skewed, or multimodal bootstrap
+distribution suggests that the transition is sensitive to the particular
+observations sampled and merits closer examination of data density and assay
+precision.
+
+For very large datasets, allow additional time for bootstrap reporting. The
+BCa interval performs one leave-one-observation-out jackknife refit per
+retained row, so this component grows with dataset size. This is an expected
+computational cost, not a change in the analytical method.
+
+## FAQ and troubleshooting
+
+**Which worksheet should I use?** Use the worksheet containing exactly the
+`Concentration` and `Absorbance` columns. For a multi-sheet workbook, supply
+`sheet = "Worksheet name"`; the optional Shiny interface provides the same
+selection control.
+
+**Why did import stop before fitting?** CMCStatR reports the rows and columns
+that remain non-numeric after supported whitespace cleaning. Correct those
+cells rather than converting them silently.
+
+**Why is no primary CMC reported?** A non-significant Davies' test means the
+prespecified inferential criterion did not support a breakpoint. The fitted
+breakpoint may still be examined as exploratory, but should not be reported as
+the primary inferential CMC.
+
+**Why can the bootstrap take time?** The requested number of valid two-line
+resamples is fitted serially. Use at least 200 resamples; 1,000 is the default
+for routine final analyses.
+
+## Leave-one-out sensitivity
+
+```{r loo}
+result$leave_one_out$stability
+result$leave_one_out$table
+result$leave_one_out$plot
+```
+
+Leave-one-out analysis refits segmented regression after omitting each
+observation in turn. The table identifies the removed row and concentration,
+then reports the resulting CMC when it is finite and inside the observed
+concentration range. The stability summary gives the mean, standard deviation,
+minimum, maximum, and number of successful refits.
+
+Look for individual omissions that materially shift the estimate, especially
+if they correspond to data near the fitted transition. Such sensitivity is not
+automatic evidence that a point should be removed: first verify the laboratory
+record, replicate measurements where possible, and explain any exclusion using
+criteria established independently of the observed result.
+
+## Diagnostics and figures
+
+```{r diagnostics}
+result$diagnostics$summary
+head(result$diagnostics$table)
+result$diagnostics$dfbetas
+cmc_plot_main(result)
+```
+
+The diagnostics summary includes Shapiro-Wilk residual normality, Breusch-Pagan
+heteroscedasticity, and Durbin-Watson serial-correlation tests where available,
+as well as maximum Cook's distance and leverage. The observation-level table
+contains fitted values, residuals, standardized and studentized residuals,
+Cook's distance, leverage, and DFFITS. `dfbetas` provides coefficient-level
+influence information when it can be computed for the fitted model.
+
+Use diagnostics as a structured review, not as a mechanical pass/fail screen.
+Inspect the residual-versus-fitted plot for systematic curvature or changing
+spread, the Q-Q plot for major departures from the assumed residual shape, and
+Cook's distance/leverage for influential observations. For ordered acquisition
+data, consider the Durbin-Watson result in light of the measurement sequence.
+The main CMC figure is created with `cmc_plot_main(result)`; it uses wording
+that distinguishes statistical evidence of a slope change from an exploratory breakpoint.
+
+## Export a complete analysis record
+
+```{r export}
+files <- cmc_export_results(result, "CMC_results")
+files
+```
+
+### Review the input audit
+
+```{r input-audit}
+result$input_audit
+result$input_audit$preview$first
+result$input_audit$replicates$table
+```
+
+The input audit records the selected worksheet, detected columns, original and
+analysed row counts, removal reasons, duplicate and replicate information,
+Unicode/whitespace cleaning, import warnings, and a SHA-256 checksum of the
+cleaned dataset. It provides a compact chain of custody for the exact data
+passed to the unchanged statistical analysis. If a workbook contains multiple
+worksheets, select the intended data sheet explicitly, for example
+`cmc_analyze(path, sheet = "Data")`.
+
+The export folder is intended to be retained with the study records. It
+contains the following artifacts.
+
+| File or folder | Contents and purpose |
+|:--|:--|
+| `CMCStatR_results.xlsx` | Cleaned and removed data, model comparison, coefficients, two-line search, bootstrap values, leave-one-out results, and diagnostics tables. |
+| `CMCStatR_report.md` | Concise Markdown report containing the scientific interpretation, data-quality summary, primary-result statement, and reproducibility pointers. |
+| `figures/` | Main CMC, exploratory, diagnostic, bootstrap, and leave-one-out figures in PNG, PDF, and SVG formats. |
+| `sessionInfo.txt` | R session and package versions needed to reproduce the computational environment. |
+| `CMCStatR.log` | Time-stamped workflow events, including any warning that an invalid primary two-line intersection was not reported. |
+| `cleaned_data.csv` and `cleaned_data.xlsx` | Optional copies of the exact cleaned dataset used for fitting. |
+| `removed_rows.csv` and `audit_log.txt` | Optional audit artifacts documenting removed rows, cleaning, checksum, and import warnings. |
+| `report_rendering_note.txt` | Present only when optional HTML, Word, or PDF report rendering could not be completed; each failed format is recorded. |
+
+When `rmarkdown` and Pandoc are available, the exporter also attempts HTML,
+Word, and PDF versions of the Markdown report. If a format cannot be rendered,
+the analysis results remain available in the workbook, Markdown report, and
+figures.
+
+## Best-practice recommendations
+
+1. Predefine concentration units, wavelength, solvent conditions, temperature,
+   blank correction, and the criterion for any repeat or exclusion before
+   inspecting the fitted breakpoint.
+2. Include enough concentrations below, through, and above the anticipated
+   transition. Dense coverage near the expected CMC is more informative than
+   simply extending the upper concentration range.
+3. Retain replicate-level records. If values are averaged before import,
+   document the replication and aggregation rule in the study record.
+4. Use a fixed seed and report it when bootstrap results are part of the
+   scientific conclusion. Preserve the exported session information and log.
+5. Report the Davies p-value alongside the segmented estimate. For a
+   non-significant test, describe fitted breakpoints as exploratory.
+6. Discuss bootstrap and leave-one-out results as sensitivity analyses. Do not
+   use them to override assay knowledge or to justify unplanned exclusions.
+7. Inspect figures and diagnostics before finalizing a result. If diagnostics
+   reveal a questionable observation or model inadequacy, resolve it through
+   documented experimental review or additional data collection.
+
+## Reproducibility checklist
+
+For journal supplementary software, archive the original workbook, the script
+calling `cmc_analyze()`, the random seed, the exported folder, the package
+version, and `sessionInfo.txt`. State the concentration unit, Davies-test
+decision rule, any outlier-removal rationale, and whether the reported CMC is
+the significant segmented primary estimate or an exploratory descriptive
+breakpoint. These records make the computational result traceable without
+altering the original experimental observations.
