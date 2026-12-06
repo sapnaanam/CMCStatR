@@ -25,9 +25,28 @@ invisible(invoke("pdflatex", "--version"))
 scratch <- tempfile("cmcstatr-tex-probe-")
 dir.create(scratch)
 setwd(scratch)
-writeLines("\\indexentry{CMCStatR}{1}", "probe.idx")
+writeLines(c(
+  "\\documentclass{article}",
+  "\\usepackage{makeidx}",
+  "\\makeindex",
+  "\\begin{document}",
+  "\\font\\couriertext=pcrr8t",
+  "\\font\\couriercaps=pcrr8c",
+  "\\setbox0=\\hbox{\\couriertext Courier metrics}",
+  "\\setbox0=\\hbox{\\couriercaps 123}",
+  "CMCStatR indexed TeX probe.\\index{CMCStatR}",
+  "\\printindex",
+  "\\end{document}"
+), "probe.tex")
+latex_args <- c("-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape", "probe.tex")
+invisible(invoke("pdflatex", latex_args))
 invisible(invoke("makeindex", "probe.idx"))
 if (!file.exists("probe.ind") || file.size("probe.ind") <= 0L) {
   stop("makeindex did not produce a nonempty index")
 }
-cat("R verified both Courier metrics, executable pdfLaTeX and actual index generation.\n")
+render <- invoke("pdflatex", latex_args)
+if (!any(grepl("(./probe.ind", render, fixed = TRUE)) ||
+    !file.exists("probe.pdf") || file.size("probe.pdf") <= 0L) {
+  stop("pdfLaTeX did not read the generated index and produce the probe PDF")
+}
+cat("R verified both Courier metrics and compiled a PDF containing the generated index.\n")

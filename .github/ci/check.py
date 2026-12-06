@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 def require_ok(text, returncode):
@@ -59,16 +60,67 @@ def diagnostics(work, evidence):
                 result = subprocess.run([kpse, name], capture_output=True, text=True, timeout=20)
                 print(name, result.stdout.strip() or "(not on default TeX search path)", file=out)
 
+def run_windows_tex(command, work, log, deadline, env):
+    print(f"Running {Path(command[0]).name} {' '.join(command[1:])}", flush=True)
+    started = time.monotonic()
+    with log.open("wb") as stream:
+        try:
+            if started >= deadline:
+                raise subprocess.TimeoutExpired(command, 0)
+            with subprocess.Popen(command, cwd=work, env=env, stdin=subprocess.DEVNULL,
+                                  stdout=stream, stderr=subprocess.STDOUT,
+                                  creationflags=subprocess.CREATE_NO_WINDOW) as process:
+                try:
+                    code = process.wait(timeout=max(0, deadline - time.monotonic()))
+                except subprocess.TimeoutExpired:
+                    taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
+                    try:
+                        cleanup = subprocess.run([str(taskkill), "/PID", str(process.pid), "/T", "/F"],
+                                       stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT,
+                                       timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
+                        stream.write(f"Process-tree cleanup exit: {cleanup.returncode}\n".encode())
+                    finally:
+                        if process.poll() is None:
+                            process.kill()
+                    raise
+        except subprocess.TimeoutExpired:
+            code = 124
+            stream.write(b"Windows TeX command exceeded its deadline; process-tree termination requested.\n")
+        except OSError as error:
+            code = 127
+            stream.write(str(error).encode("utf-8", errors="replace"))
+        stream.write(f"\nExit: {code}; elapsed: {time.monotonic() - started:.1f}s\n".encode())
+    return code
+
+
 def provision_tex(source, work, evidence, rscript):
     tlmgr = shutil.which("tlmgr")
     if not tlmgr:
         raise SystemExit("TinyTeX setup did not expose tlmgr on PATH")
     packages = ["courier", "makeindex"]
-    install = run([tlmgr, "install", *packages], work, evidence / "tex-install.log")
-    if install:
-        raise SystemExit(f"tlmgr install courier makeindex failed (exit {install})")
+    started = time.monotonic()
     inventory = evidence / "tex-package-inventory.txt"
-    info = run([tlmgr, "info", "--only-installed", "--list", *packages], work, inventory)
+    if sys.platform == "win32":
+        deadline = started + 12 * 60
+        env = dict(os.environ, TEXLIVE_PREFETCH="0", TEXLIVE_DOWNLOADER="curl")
+        for name in packages:
+            log = evidence / f"tex-install-{name}.log"
+            code = run_windows_tex([tlmgr, "--no-persistent-downloads", "--debug", "install", name],
+                                   work, log, deadline, env)
+            if code:
+                raise SystemExit(f"Windows TeX provisioning failed for {name} (exit {code}); see {log.name}")
+        info = run_windows_tex([tlmgr, "info", "--only-installed", "--list", *packages],
+                               work, inventory, deadline, env)
+    else:
+        install = run([tlmgr, "install", *packages], work, evidence / "tex-install.log")
+        if install:
+            raise SystemExit(f"tlmgr install courier makeindex failed (exit {install})")
+        info = run([tlmgr, "info", "--only-installed", "--list", *packages], work, inventory)
+    (evidence / "tex-provisioning-duration.txt").write_text(
+        f"Explicit package provisioning and inventory: {time.monotonic() - started:.1f}s\n",
+        encoding="utf-8")
+    if info:
+        raise SystemExit(f"Could not read the installed TeX Live package list (exit {info})")
     listing = inventory.read_text(encoding="utf-8", errors="replace")
     for name in ("courier", "makeindex"):
         if not re.search(rf"(?m)^package:[ \t]+{name}[ \t]*$", listing):
@@ -76,12 +128,47 @@ def provision_tex(source, work, evidence, rscript):
     for resource in ("pcrr8t.tfm", "pcrr8c.tfm"):
         if resource not in listing:
             raise SystemExit(f"TeX Live installed package listing lacks {resource}")
-    if info:
-        raise SystemExit(f"Could not read the installed TeX Live package list (exit {info})")
-    probe = run([rscript, "--vanilla", str(source / ".github/ci/tex-probe.R")],
-                work, evidence / "tex-probe.log")
+    command = [rscript, "--vanilla", str(source / ".github/ci/tex-probe.R")]
+    log = evidence / "tex-probe.log"
+    if sys.platform == "win32":
+        probe = run_windows_tex(command, work, log, time.monotonic() + 300, os.environ)
+    else:
+        probe = run(command, work, log)
     if probe:
         raise SystemExit(f"R TeX prerequisite probe failed (exit {probe}); see tex-probe.log")
+
+
+def manual_probe(r, source, work, evidence):
+    from pypdf import PdfReader
+
+    manual = work / "manual-probe"
+    manual.mkdir()
+    pdf = manual / "diagnostic-manual.pdf"
+    command = [r, "CMD", "Rd2pdf", "--no-clean", "--no-preview",
+               f"--build-dir={manual / 'tex-work'}", f"--output={pdf}", str(source)]
+    log = evidence / "rd2pdf-indexed.log"
+    if sys.platform == "win32":
+        code = run_windows_tex(command, manual, log, time.monotonic() + 300, os.environ)
+    else:
+        code = run(command, manual, log)
+    collect(manual, work, evidence, lambda p: p.suffix in {".tex", ".log", ".pdf"})
+    if code or not pdf.is_file():
+        raise SystemExit(f"Pre-check indexed R CMD Rd2pdf failed (exit {code}); see {log.name}")
+    doc = PdfReader(pdf, strict=True)
+    compile_log = "\n".join(p.read_text(encoding="utf-8", errors="replace")
+                            for p in (manual / "tex-work").rglob("Rd2.log"))
+    require_index(compile_log)
+    if not doc.pages or not any((page.extract_text() or "").strip() for page in doc.pages):
+        raise SystemExit("Pre-check indexed R CMD Rd2pdf produced no readable text")
+    with log.open("a", encoding="utf-8") as stream:
+        print(f"Pre-check indexed R CMD Rd2pdf: {len(doc.pages)} readable pages.", file=stream)
+
+
+def require_index(text):
+    if not re.search(r"\([^()\r\n]*\bRd2\.ind\b", text):
+        raise SystemExit("Manual compiler did not record reading the generated Rd2.ind index")
+    if re.search(r"makeindex[^\r\n]*(?:failed|not found)", text, re.I):
+        raise SystemExit("Manual compiler recorded a MakeIndex failure")
 
 
 def main():
@@ -92,6 +179,7 @@ def main():
     r, rscript = shutil.which("R"), shutil.which("Rscript")
     provision_tex(source, work, evidence, rscript)
     diagnostics(work, evidence)
+    manual_probe(r, source, work, evidence)
     rc = run([r, "CMD", "build", str(source)], work, evidence / "build.log")
     archives = list(work.glob("CMCStatR_*.tar.gz"))
     if rc or len(archives) != 1:
@@ -104,20 +192,6 @@ def main():
         "00check.log", "00install.out", "Rdlatex.log", "CMCStatR-manual.pdf",
         "testthat.Rout", "testthat.Rout.fail", "build_vignettes.log",
     })
-    if sys.platform == "win32":
-        for mode in ("indexed", "no-index"):
-            manual = work / mode
-            manual.mkdir()
-            command = [r, "CMD", "Rd2pdf", "--no-clean", "--no-preview",
-                       f"--build-dir={manual / 'tex-work'}", f"--output={manual / 'diagnostic-manual.pdf'}"]
-            if mode == "no-index":
-                command.append("--no-index")
-            code = run(command + [str(source)], manual, evidence / f"rd2pdf-{mode}.log")
-            with (evidence / f"rd2pdf-{mode}.log").open("a") as out:
-                print(f"\nRd2pdf exit: {code}", file=out)
-            collect(manual, work, evidence, lambda p: p.suffix in {".tex", ".log", ".pdf"})
-            if code == 0 and rc == 0:
-                break
     smoke = run([rscript, "--vanilla", str(source / ".github/ci/runtime.R"), str(checkdir)],
                 work, evidence / "scientific-runtime.log")
     raw = checkdir / "00check.log"
@@ -137,10 +211,7 @@ def main():
         raise SystemExit("Reference manual has no readable text")
     latex = checkdir / "Rdlatex.log"
     latex_text = latex.read_text(encoding="utf-8", errors="replace") if latex.is_file() else ""
-    if not re.search(r"\([^()\r\n]*\bRd2\.ind\b", latex_text):
-        raise SystemExit("The full check did not record reading the generated Rd2.ind index")
-    if re.search(r"makeindex[^\r\n]*(?:failed|not found)", latex_text, re.I):
-        raise SystemExit("The full check recorded an indexing failure in Rdlatex.log")
+    require_index(latex_text)
     (evidence / "raw-status.txt").write_text(
         f"R CMD check exit=0; Status: OK; readable indexed reference manual: "
         f"{len(doc.pages)} pages, {pdf.stat().st_size} bytes.\n", encoding="utf-8")
