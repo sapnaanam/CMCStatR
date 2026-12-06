@@ -7,7 +7,7 @@ on:
 
 jobs:
   R-CMD-check:
-    if: github.event_name != 'push' || github.ref != 'refs/heads/codex/ci-cmcstatr-v1.3.1-candidate' || !startsWith(github.event.head_commit.message, 'Benchmark pinned Windows TinyTeX-2 (Phase 7H)')
+    if: github.event_name != 'push' || github.ref != 'refs/heads/codex/ci-cmcstatr-v1.3.1-candidate' || (!startsWith(github.event.head_commit.message, 'Benchmark pinned Windows TinyTeX-2 (Phase 7H)') && !startsWith(github.event.head_commit.message, 'Benchmark dated Windows TeX Live (Phase 7N)'))
     timeout-minutes: 45
     runs-on: ${{ matrix.config.os }}
     name: ${{ matrix.config.os }} (R ${{ matrix.config.r }})
