@@ -93,6 +93,29 @@ def run_windows_tex(command, work, log, deadline, env):
     return code
 
 
+def checked_windows_tex(command, work, log, deadline, env):
+    code = run_windows_tex(command, work, log, deadline, env)
+    output = log.read_text(encoding="utf-8", errors="replace")
+    error = re.search(
+        r"(?im)^\s*(?:unknown option\b|usage:|error\b|fatal\b|"
+        r"tlmgr(?:\.pl)?:.*(?:\bfailed\b|\bfailure\b|\berror\b|\bnot found\b|\bterminating\b))[^\r\n]*",
+        output,
+    )
+    if code or error:
+        detail = error.group().strip() if error else f"exit {code}"
+        raise SystemExit(f"Windows TeX command failed: {detail}; see {log.name}")
+    return output
+
+
+def require_installed(listing, name):
+    packages = re.split(r"(?m)^package:[ \t]*", listing)[1:]
+    for package in packages:
+        lines = package.splitlines()
+        if lines and lines[0].strip() == name and re.search(r"(?m)^installed:[ \t]+Yes[ \t]*$", package):
+            return
+    raise SystemExit(f"tlmgr did not confirm {name} is installed (expected installed: Yes)")
+
+
 def provision_tex(source, work, evidence, rscript):
     tlmgr = shutil.which("tlmgr")
     if not tlmgr:
@@ -103,14 +126,25 @@ def provision_tex(source, work, evidence, rscript):
     if sys.platform == "win32":
         deadline = started + 12 * 60
         env = dict(os.environ, TEXLIVE_PREFETCH="0", TEXLIVE_DOWNLOADER="curl")
+        listings = []
         for name in packages:
-            log = evidence / f"tex-install-{name}.log"
-            code = run_windows_tex([tlmgr, "--no-persistent-downloads", "--debug", "install", name],
-                                   work, log, deadline, env)
-            if code:
-                raise SystemExit(f"Windows TeX provisioning failed for {name} (exit {code}); see {log.name}")
-        info = run_windows_tex([tlmgr, "info", "--only-installed", "--list", *packages],
-                               work, inventory, deadline, env)
+            checked_windows_tex(
+                [tlmgr, "--no-persistent-downloads", "install", name],
+                work, evidence / f"tex-install-{name}.log", deadline, env,
+            )
+            listing = checked_windows_tex(
+                [tlmgr, "info", "--only-installed", "--list", name],
+                work, evidence / f"tex-inventory-{name}.txt", deadline, env,
+            )
+            require_installed(listing, name)
+            listings.append(listing)
+        inventory.write_text("\n".join(listings), encoding="utf-8")
+        info = 0
+        bin_dir = Path(tlmgr).parent
+        for executable in ("makeindex.exe", "pdflatex.exe", "kpsewhich.exe"):
+            resolved = shutil.which(executable)
+            if not resolved or Path(resolved).resolve() != (bin_dir / executable).resolve():
+                raise SystemExit(f"PATH does not resolve {executable} from the provisioned TinyTeX tree")
     else:
         install = run([tlmgr, "install", *packages], work, evidence / "tex-install.log")
         if install:
