@@ -1,7 +1,10 @@
 """Run the full R CMD check and preserve bounded diagnostics."""
 import os
+import hashlib
+import tarfile
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -15,12 +18,27 @@ def require_ok(text, returncode):
 
 def run(command, cwd, log):
     print(f"Running {Path(command[0]).name} {' '.join(command[1:3])}", flush=True)
+    seconds = {"check-console.log": 1200, "scientific-runtime.log": 480,
+               "build.log": 360}.get(log.name, 300)
+    started = time.monotonic()
+    if sys.platform == "win32":
+        return run_windows_tex(command, cwd, log, started + seconds, os.environ)
     with log.open("wb") as stream:
         try:
-            return subprocess.run(command, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT).returncode
+            with subprocess.Popen(command, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT,
+                                  start_new_session=True) as process:
+                try:
+                    code = process.wait(timeout=seconds)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+                    stream.write(b"Stage timed out and process group was terminated.\n")
+                    code = 124
         except OSError as error:
             stream.write(str(error).encode("utf-8", errors="replace"))
-            return 127
+            code = 127
+        stream.write(f"\nExit: {code}; elapsed: {time.monotonic()-started:.1f}s\n".encode())
+        return code
 
 def collect(source, work, target, include):
     for path in source.rglob("*"):
@@ -93,63 +111,24 @@ def run_windows_tex(command, work, log, deadline, env):
     return code
 
 
-def checked_windows_tex(command, work, log, deadline, env):
-    code = run_windows_tex(command, work, log, deadline, env)
-    output = log.read_text(encoding="utf-8", errors="replace")
-    error = re.search(
-        r"(?im)^\s*(?:unknown option\b|usage:|error\b|fatal\b|"
-        r"tlmgr(?:\.pl)?:.*(?:\bfailed\b|\bfailure\b|\berror\b|\bnot found\b|\bterminating\b))[^\r\n]*",
-        output,
-    )
-    if code or error:
-        detail = error.group().strip() if error else f"exit {code}"
-        raise SystemExit(f"Windows TeX command failed: {detail}; see {log.name}")
-    return output
-
-
-def require_installed(listing, name):
-    packages = re.split(r"(?m)^package:[ \t]*", listing)[1:]
-    for package in packages:
-        lines = package.splitlines()
-        if lines and lines[0].strip() == name and re.search(r"(?m)^installed:[ \t]+Yes[ \t]*$", package):
-            return
-    raise SystemExit(f"tlmgr did not confirm {name} is installed (expected installed: Yes)")
-
-
 def provision_tex(source, work, evidence, rscript):
+    if sys.platform == "win32":
+        # The dated-media step has completed the offline install and R probes.
+        expected = work / "texlive" / "bin" / "windows"
+        for name in ("pdflatex.exe", "makeindex.exe", "kpsewhich.exe"):
+            if Path(shutil.which(name) or "").resolve() != (expected / name).resolve():
+                raise SystemExit(f"Windows release check resolved the wrong {name}")
+        return
     tlmgr = shutil.which("tlmgr")
     if not tlmgr:
         raise SystemExit("TinyTeX setup did not expose tlmgr on PATH")
     packages = ["courier", "makeindex"]
     started = time.monotonic()
     inventory = evidence / "tex-package-inventory.txt"
-    if sys.platform == "win32":
-        deadline = started + 12 * 60
-        env = dict(os.environ, TEXLIVE_PREFETCH="0", TEXLIVE_DOWNLOADER="curl")
-        listings = []
-        for name in packages:
-            checked_windows_tex(
-                [tlmgr, "--no-persistent-downloads", "install", name],
-                work, evidence / f"tex-install-{name}.log", deadline, env,
-            )
-            listing = checked_windows_tex(
-                [tlmgr, "info", "--only-installed", "--list", name],
-                work, evidence / f"tex-inventory-{name}.txt", deadline, env,
-            )
-            require_installed(listing, name)
-            listings.append(listing)
-        inventory.write_text("\n".join(listings), encoding="utf-8")
-        info = 0
-        bin_dir = Path(tlmgr).parent
-        for executable in ("makeindex.exe", "pdflatex.exe", "kpsewhich.exe"):
-            resolved = shutil.which(executable)
-            if not resolved or Path(resolved).resolve() != (bin_dir / executable).resolve():
-                raise SystemExit(f"PATH does not resolve {executable} from the provisioned TinyTeX tree")
-    else:
-        install = run([tlmgr, "install", *packages], work, evidence / "tex-install.log")
-        if install:
-            raise SystemExit(f"tlmgr install courier makeindex failed (exit {install})")
-        info = run([tlmgr, "info", "--only-installed", "--list", *packages], work, inventory)
+    install = run([tlmgr, "install", *packages], work, evidence / "tex-install.log")
+    if install:
+        raise SystemExit(f"tlmgr install courier makeindex failed (exit {install})")
+    info = run([tlmgr, "info", "--only-installed", "--list", *packages], work, inventory)
     (evidence / "tex-provisioning-duration.txt").write_text(
         f"Explicit package provisioning and inventory: {time.monotonic() - started:.1f}s\n",
         encoding="utf-8")
@@ -164,10 +143,7 @@ def provision_tex(source, work, evidence, rscript):
             raise SystemExit(f"TeX Live installed package listing lacks {resource}")
     command = [rscript, "--vanilla", str(source / ".github/ci/tex-probe.R")]
     log = evidence / "tex-probe.log"
-    if sys.platform == "win32":
-        probe = run_windows_tex(command, work, log, time.monotonic() + 300, os.environ)
-    else:
-        probe = run(command, work, log)
+    probe = run(command, work, log)
     if probe:
         raise SystemExit(f"R TeX prerequisite probe failed (exit {probe}); see tex-probe.log")
 
@@ -192,6 +168,13 @@ def manual_probe(r, source, work, evidence):
     compile_log = "\n".join(p.read_text(encoding="utf-8", errors="replace")
                             for p in (manual / "tex-work").rglob("Rd2.log"))
     require_index(compile_log)
+    tex = manual / "tex-work"
+    for name in ("Rd2.ind", "Rd2.ilg", "Rd2.idx"):
+        shutil.copyfile(tex / name, evidence / (name + ".txt"))
+    if "entries accepted" not in (tex / "Rd2.ilg").read_text(errors="replace"):
+        raise SystemExit("Missing MakeIndex execution evidence")
+    if "Index" not in (doc.pages[-1].extract_text() or ""):
+        raise SystemExit("Final manual page has no readable index")
     if not doc.pages or not any((page.extract_text() or "").strip() for page in doc.pages):
         raise SystemExit("Pre-check indexed R CMD Rd2pdf produced no readable text")
     with log.open("a", encoding="utf-8") as stream:
@@ -199,6 +182,8 @@ def manual_probe(r, source, work, evidence):
 
 
 def require_index(text):
+    if "Rfn.mc.Rul.run.Rul.one.Rul.simulation" in "".join(text.splitlines()):
+        raise SystemExit("Internal Monte Carlo helper destination warning remains")
     if not re.search(r"\([^()\r\n]*\bRd2\.ind\b", text):
         raise SystemExit("Manual compiler did not record reading the generated Rd2.ind index")
     if re.search(r"makeindex[^\r\n]*(?:failed|not found)", text, re.I):
@@ -214,10 +199,22 @@ def main():
     provision_tex(source, work, evidence, rscript)
     diagnostics(work, evidence)
     manual_probe(r, source, work, evidence)
-    rc = run([r, "CMD", "build", str(source)], work, evidence / "build.log")
+    rc = run([r, "CMD", "build", "--user=CMCStatR-Build", str(source)], work, evidence / "build.log")
     archives = list(work.glob("CMCStatR_*.tar.gz"))
     if rc or len(archives) != 1:
         raise SystemExit(f"R CMD build failed (exit {rc}, archives {len(archives)})")
+    # Retain the identity of this platform's test input without uploading the tarball.
+    archive = archives[0]
+    with tarfile.open(archive, "r:gz") as package, (evidence / "archive-sha256.txt").open(
+            "w", encoding="utf-8") as manifest:
+        print(hashlib.sha256(archive.read_bytes()).hexdigest(), archive.name, file=manifest)
+        for member in package.getmembers():
+            if member.isfile():
+                data = package.extractfile(member).read()
+                if member.name == "CMCStatR/DESCRIPTION" and not re.search(
+                        rb"(?m)^Packaged: [^\r\n]+; CMCStatR-Build\r?$", data):
+                    raise SystemExit("Hosted archive build identity mismatch")
+                print(hashlib.sha256(data).hexdigest(), member.name, file=manifest)
     check = work / "check"
     check.mkdir()
     rc = run([r, "CMD", "check", str(archives[0])], check, evidence / "check-console.log")
@@ -234,6 +231,10 @@ def main():
     except ValueError as error:
         (evidence / "raw-status.txt").write_text(str(error) + "\n", encoding="utf-8")
         raise SystemExit(str(error))
+    tests = checkdir / "tests/testthat.Rout"
+    results = tests.read_text(encoding="utf-8", errors="replace") if tests.is_file() else ""
+    if not re.search(r"\[ FAIL 0 \| WARN \d+ \| SKIP 0 \| PASS [1-9]\d* \]", results):
+        raise SystemExit("Missing passing testthat summary with zero failures and skips")
     if smoke:
         raise SystemExit(f"Scientific runtime verification failed (exit {smoke})")
     from pypdf import PdfReader

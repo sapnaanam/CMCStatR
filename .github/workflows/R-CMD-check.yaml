@@ -8,55 +8,74 @@ on:
 jobs:
   R-CMD-check:
     if: github.event_name != 'push' || github.ref != 'refs/heads/codex/ci-cmcstatr-v1.3.1-candidate' || (!startsWith(github.event.head_commit.message, 'Benchmark pinned Windows TinyTeX-2 (Phase 7H)') && !startsWith(github.event.head_commit.message, 'Benchmark dated Windows TeX Live (Phase 7N)'))
-    timeout-minutes: 45
+    timeout-minutes: 125
     runs-on: ${{ matrix.config.os }}
     name: ${{ matrix.config.os }} (R ${{ matrix.config.r }})
     strategy:
       fail-fast: false
       matrix:
         config:
-          - {os: windows-latest, r: 'release'}
-          - {os: macos-latest, r: 'release'}
-          - {os: ubuntu-latest, r: 'release'}
+          - {os: windows-latest, r: '4.6.2'}
+          - {os: macos-latest, r: '4.6.2'}
+          - {os: ubuntu-latest, r: '4.6.2'}
     steps:
       - uses: actions/checkout@v5
+        timeout-minutes: 3
       - uses: actions/setup-python@v6
+        timeout-minutes: 4
         with:
           python-version: '3.12'
       - name: Install diagnostic PDF reader
+        timeout-minutes: 3
         run: python -m pip install "pypdf>=5,<7"
       - name: Initialize diagnostic directory
         run: python -c "from pathlib import Path; import os; directory = Path(os.environ['RUNNER_TEMP']) / 'cmcstatr-diagnostics' / 'evidence'; directory.mkdir(parents=True); (directory / 'runner.txt').write_text(os.environ['RUNNER_OS'] + chr(10), encoding='utf-8')"
       - uses: r-lib/actions/setup-r@v2
+        timeout-minutes: 8
         with:
           r-version: ${{ matrix.config.r }}
           use-public-rspm: true
       - uses: r-lib/actions/setup-pandoc@v2
+        timeout-minutes: 5
       - uses: r-lib/actions/setup-r-dependencies@v2
+        timeout-minutes: 20
         with:
           extra-packages: any::rcmdcheck, any::shiny
           needs: check
       - uses: r-lib/actions/setup-tinytex@v2
+        timeout-minutes: 10
         if: runner.os != 'Windows'
-      - name: Set up Windows TinyTeX
-        uses: r-lib/actions/setup-tinytex@v2
+      - name: Provision verified dated Windows TeX Live
         if: runner.os == 'Windows'
-        timeout-minutes: 12
+        timeout-minutes: 62
+        shell: pwsh
+        run: |
+          python .github/ci/windows-tex-benchmark.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $work = Join-Path $env:RUNNER_TEMP 'cmcstatr-diagnostics'
+          Join-Path $work 'texlive/bin/windows' >> $env:GITHUB_PATH
+          foreach ($key in 'TEXMFHOME','TEXMFVAR','TEXMFCONFIG') {
+            "$key=$(Join-Path $work ('scratch/' + $key.ToLowerInvariant()))" >> $env:GITHUB_ENV
+          }
       - name: Install the macOS X11 runtime
+        timeout-minutes: 10
         if: runner.os == 'macOS'
         run: brew list --cask xquartz >/dev/null 2>&1 || brew install --cask xquartz
       - name: Check package and collect evidence
+        timeout-minutes: 40
         env:
           NOT_CRAN: 'true'
           CMCSTATR_REQUIRE_FULL_EXPORTS: 'true'
         run: python .github/ci/check.py
       - name: Scan diagnostic artifacts
+        timeout-minutes: 3
         id: scan
         if: always()
         run: python .github/ci/scan-artifacts.py
       - name: Preserve verified diagnostics
+        timeout-minutes: 5
         if: always() && steps.scan.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CMCStatR-diagnostics-${{ runner.os }}
           path: ${{ runner.temp }}/cmcstatr-diagnostics/evidence/

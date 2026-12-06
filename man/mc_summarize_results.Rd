@@ -8,7 +8,7 @@ mc_summarize_results(results)
 }
 \arguments{
 \item{results}{A data frame produced by repeated calls to
-\code{\link[=mc_run_one_simulation]{mc_run_one_simulation()}}.}
+\code{mc_run_one_simulation()}.}
 }
 \value{
 A data frame with one row per simulation condition. It reports the

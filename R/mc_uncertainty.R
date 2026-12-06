@@ -204,7 +204,7 @@ mc_run_one_simulation <- function(design) {
 #' Summarize Monte Carlo CMC validation results
 #'
 #' @param results A data frame produced by repeated calls to
-#'   [mc_run_one_simulation()].
+#'   `mc_run_one_simulation()`.
 #'
 #' @return A data frame with one row per simulation condition. It reports the
 #'   number of simulations, fitting success, estimation error, confidence-
