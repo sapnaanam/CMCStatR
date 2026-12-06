@@ -1,5 +1,10 @@
 # CMCStatR news
 
+## Version 1.3.2
+
+- Shiny downloads preserve nested export paths without requiring an external ZIP utility.
+- Added beginner instructions for archive installation and optional reports.
+
 ## Version 1.3.1
 
 - Made the Monte Carlo failure-path test deterministic and retained real-fit

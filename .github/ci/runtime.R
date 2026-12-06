@@ -10,7 +10,7 @@ cat("Pandoc:", as.character(rmarkdown::pandoc_version()), "\n")
 print(Sys.which(c("pdflatex", "latex", "makeindex", "kpsewhich", "tlmgr", "texi2dvi")))
 
 library(CMCStatR, lib.loc = args[[1L]])
-stopifnot(as.character(packageVersion("CMCStatR")) == "1.3.1")
+stopifnot(as.character(packageVersion("CMCStatR")) == "1.3.2")
 z <- CMCStatR:::mc_run_one_simulation(list(
   id = 1L, true_cmc = 0.5, n_points = 4,
   concentration_min = 0, concentration_max = 1,

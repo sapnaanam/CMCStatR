@@ -1,7 +1,7 @@
 Package: CMCStatR
 Type: Package
 Title: Critical Micelle Concentration Analysis from UV-Visible Data
-Version: 1.3.1
+Version: 1.3.2
 Authors@R: c(
     person(
         given = "Sapna",
@@ -28,8 +28,8 @@ Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.2
 Depends: R (>= 4.0.0)
 Imports: digest, ggplot2 (>= 3.4.0), lmtest, openxlsx, readxl,
-    segmented (>= 2.1-1), stats, utils
-Suggests: knitr, rmarkdown, shiny, testthat (>= 3.2.0)
+    segmented (>= 2.1-1), stats, utils, zip
+Suggests: knitr, rmarkdown, shiny, testthat (>= 3.2.0), withr
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 NeedsCompilation: no

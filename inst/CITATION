@@ -7,6 +7,6 @@ bibentry(
   author = c(person("Sapna", "Anam", comment = c(ORCID = "0009-0000-2861-7481")),
              person("Rubina", "Ghulam Akbar", comment = c(ORCID = "0009-0005-6723-0390"))),
   year = "2026",
-  note = "R package version 1.3.1",
-  textVersion = "Anam, Sapna and Ghulam Akbar, Rubina (2026). CMCStatR: Critical Micelle Concentration Analysis from UV-Visible Data. R package version 1.3.1."
+  note = "R package version 1.3.2",
+  textVersion = "Anam, Sapna and Ghulam Akbar, Rubina (2026). CMCStatR: Critical Micelle Concentration Analysis from UV-Visible Data. R package version 1.3.2."
 )

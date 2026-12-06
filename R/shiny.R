@@ -29,7 +29,38 @@ cmc_app <- function() {
     output$results <- shiny::renderTable({ shiny::req(state()); state()$comparison }, digits = 5)
     output$figure <- shiny::renderPlot({ shiny::req(state()); cmc_plot_main(state()) })
     output$interpretation <- shiny::renderText({ shiny::req(state()); state()$interpretation })
-    output$download <- shiny::downloadHandler(filename = function() paste0("CMCStatR_results_", format(Sys.Date(), "%Y%m%d"), ".zip"), content = function(file) { shiny::req(state()); temp <- tempfile("CMCStatR_"); dir.create(temp); cmc_export_results(state(), temp); old <- getwd(); on.exit(setwd(old), add = TRUE); setwd(temp); utils::zip(file, files = list.files(".", recursive = TRUE)) })
+    output$download <- shiny::downloadHandler(
+      filename = function() paste0("CMCStatR_results_", format(Sys.Date(), "%Y%m%d"), ".zip"),
+      contentType = "application/zip",
+      content = function(file) {
+        shiny::req(state())
+        output_dir <- tempfile("CMCStatR_")
+        if (!dir.create(output_dir)) {
+          stop("Cannot create a temporary directory for the results download.", call. = FALSE)
+        }
+        on.exit(unlink(output_dir, recursive = TRUE), add = TRUE)
+        cmc_export_results(state(), output_dir)
+        .cmc_zip_results(output_dir, file)
+      }
+    )
   }
   shiny::shinyApp(ui, server)
+}
+
+.cmc_zip_results <- function(output_dir, file) {
+  files <- list.files(output_dir, recursive = TRUE)
+  if (!length(files)) {
+    stop("Cannot create the results ZIP because no export files were generated.", call. = FALSE)
+  }
+  tryCatch({
+    zip::zipr(file, files, root = output_dir, mode = "mirror",
+              include_directories = FALSE)
+    if (!identical(sort(zip::zip_list(file)$filename), sort(files))) {
+      stop("the archive does not contain the expected export files")
+    }
+  }, error = function(error) {
+    if (file.exists(file) && !dir.exists(file)) unlink(file)
+    stop("Cannot create the results ZIP: ", conditionMessage(error), call. = FALSE)
+  })
+  invisible(file)
 }

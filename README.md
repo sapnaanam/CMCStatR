@@ -2,40 +2,21 @@
 
 ![R version](https://img.shields.io/badge/R-%3E%3D%204.0-276DC3?logo=r)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Release](https://img.shields.io/badge/candidate-v1.3.1-009E73)
+CMCStatR analyzes critical micelle concentration (CMC) from UV-Visible
+absorbance data using linear concentration.
 
-CMCStatR v1.3.1 is a release candidate for an R package for reproducible analysis of critical micelle concentration (CMC) from UV-Visible absorbance data. All breakpoint fitting uses **linear concentration**, never log-transformed concentration.
+## Install from an archive
 
-## Requirements
-
-CMCStatR declares R 4.0.0 or later. The release candidate was verified on
-Windows with R 4.3.1. Required packages are digest, ggplot2 (at least 3.4.0),
-lmtest, openxlsx, readxl, and segmented (at least 2.1-1). The stats and utils
-packages ship with R.
-
-## Install from a source archive
-
-The currently published beta is [v1.3.0](https://github.com/sapnaanam/CMCStatR/releases/tag/v1.3.0).
-To install a local v1.3.1 candidate archive, run the following commands from
-the directory containing that archive. Confirm the installed
-dependency versions meet the requirements above.
+1. Install [R](https://cran.r-project.org/) 4.0.0 or later and open R or RStudio.
+2. Download the [published source archive](https://github.com/sapnaanam/CMCStatR/releases/download/v1.3.1/CMCStatR_1.3.1.tar.gz).
+   For independent v1.3.2 testing, use the candidate archive supplied to you.
+3. Run the commands below. Select the downloaded CMCStatR archive in the file chooser.
 
 ```r
-install.packages(c("digest", "ggplot2", "lmtest", "openxlsx", "readxl", "segmented"))
-install.packages("CMCStatR_1.3.1.tar.gz", repos = NULL, type = "source")
-library(CMCStatR)
-```
-
-## Install from the GitHub release tag
-
-The command below installs the published v1.3.0 beta. A v1.3.1 tag
-installation will be available once that version is published. Dependency builds from source may
-require the platform's R build toolchain.
-
-```r
-install.packages("remotes")
-remotes::install_github("sapnaanam/CMCStatR@v1.3.0")
-library(CMCStatR)
+install.packages(c("digest", "ggplot2", "lmtest", "openxlsx", "readxl",
+                   "segmented", "zip"), repos = "https://cloud.r-project.org")
+install.packages(file.choose(), repos = NULL, type = "source")
+packageVersion("CMCStatR")
 ```
 
 ## Quick start
@@ -77,12 +58,34 @@ and seed. The dataset illustrates the workflow and provides no experimental
 evidence of micellization. Replace `path` with your own `.xls` or `.xlsx` workbook for an
 experimental analysis.
 
-`cmc_app()` provides file browsing, progress feedback, results, figure preview, and downloads without editing R code. Shiny is optional. Launch the interface in an interactive R session.
+## Use the Shiny interface
+
+Install Shiny once. Copy the bundled synthetic Excel workbook to your current
+working directory. Run `getwd()` to see that folder, or use a different
+writable destination in `file.copy()`.
 
 ```r
-install.packages("shiny")
-CMCStatR::cmc_app()
+install.packages("shiny", repos = "https://cloud.r-project.org")
+example <- system.file("extdata", "example_CMC.xlsx", package = "CMCStatR")
+file.copy(example, file.path(getwd(), "example_CMC.xlsx"))
+shiny::runApp(CMCStatR::cmc_app(), host = "127.0.0.1", launch.browser = TRUE)
 ```
+
+Keep R running. If the browser does not open, copy the current **Listening on**
+address into a browser on the same computer. Upload `example_CMC.xlsx`, select a
+worksheet if prompted, click **Run analysis**, then click **Download complete
+results**. Extract the ZIP from your browser's download folder.
+
+## Optional reports
+
+Excel, Markdown, figures and audit files are included in the standard export.
+For HTML and Word, install `rmarkdown` and [Pandoc](https://pandoc.org/installing.html).
+RStudio may already provide Pandoc. Check with `rmarkdown::pandoc_available()`.
+PDF also needs a working LaTeX installation with `pdflatex` visible to R.
+For example, install `tinytex` and run `tinytex::install_tinytex()`.
+The representative PDF uses `booktabs.sty` and `footnote.sty` among other
+LaTeX resources. Restart R and export again after setup. If an optional report
+is omitted, see `report_rendering_note.txt` inside the ZIP.
 
 ## What the analysis returns
 

@@ -35,11 +35,11 @@ primary estimate.
 ## Installation
 
 Install the local source package from the folder containing the downloaded or
-built tarball. The following example assumes version 1.3.1 is in the current
+built tarball. The following example assumes version 1.3.2 is in the current
 working directory.
 
 ```{r install, eval=FALSE}
-install.packages("CMCStatR_1.3.1.tar.gz", repos = NULL, type = "source")
+install.packages("CMCStatR_1.3.2.tar.gz", repos = NULL, type = "source")
 ```
 
 ```{r load-package}
