@@ -190,6 +190,25 @@ def require_index(text):
         raise SystemExit("Manual compiler recorded a MakeIndex failure")
 
 
+def scientific_exports(rscript, source, library, work, evidence, stage):
+    from pypdf import PdfReader
+
+    output = work / stage
+    code = run([rscript, "--vanilla", str(source / ".github/ci/runtime.R"),
+                str(library), str(output)], work, evidence / (stage + ".log"))
+    collect(output, work, evidence, lambda path: path.name in {
+        "CMCStatR_report.pdf", "CMCStatR_report.log", "report_rendering_note.txt"})
+    if code:
+        return code
+    doc = PdfReader(output / "CMCStatR_report.pdf", strict=True)
+    pages = [page.extract_text() or "" for page in doc.pages]
+    text = " ".join(" ".join(pages).lower().split())
+    if not all(page.strip() for page in pages) or not all(
+            label in text for label in ("segmented regression", "bootstrap summary", "model comparison")):
+        raise SystemExit("Scientific PDF failed its text and table checks")
+    return 0
+
+
 def main():
     source = Path.cwd()
     work = Path(os.environ["RUNNER_TEMP"]) / "cmcstatr-diagnostics"
@@ -215,6 +234,16 @@ def main():
                         rb"(?m)^Packaged: [^\r\n]+; CMCStatR-Build\r?$", data):
                     raise SystemExit("Hosted archive build identity mismatch")
                 print(hashlib.sha256(data).hexdigest(), member.name, file=manifest)
+    if sys.platform == "win32":
+        library = work / "report-library"
+        library.mkdir()
+        if run([r, "CMD", "INSTALL", f"--library={library}", str(archive)],
+               work, evidence / "report-install.log"):
+            raise SystemExit("Installation for Windows scientific report readiness failed")
+        if scientific_exports(rscript, source, library, work, evidence, "report-readiness"):
+            raise SystemExit("Windows scientific report readiness failed")
+        run([str(work / "texlive/bin/windows/tlmgr.bat"), "list", "--only-installed"],
+            work, evidence / "installed-tex-packages.txt")
     check = work / "check"
     check.mkdir()
     rc = run([r, "CMD", "check", str(archives[0])], check, evidence / "check-console.log")
@@ -223,8 +252,7 @@ def main():
         "00check.log", "00install.out", "Rdlatex.log", "CMCStatR-manual.pdf",
         "testthat.Rout", "testthat.Rout.fail", "build_vignettes.log",
     })
-    smoke = run([rscript, "--vanilla", str(source / ".github/ci/runtime.R"), str(checkdir)],
-                work, evidence / "scientific-runtime.log")
+    smoke = scientific_exports(rscript, source, checkdir, work, evidence, "scientific-runtime")
     raw = checkdir / "00check.log"
     try:
         require_ok(raw.read_text(encoding="utf-8", errors="replace") if raw.is_file() else "", rc)

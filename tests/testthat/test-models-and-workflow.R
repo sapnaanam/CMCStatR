@@ -52,6 +52,12 @@ test_that("analysis, plot, and export complete for a valid Excel workbook", {
   expect_match(result$interpretation, "statistical evidence of a change in slope")
   expect_match(result$interpretation, "requires appropriate experimental evidence")
   expect_true(any(readLines(files[["markdown"]]) == result$interpretation))
+  report <- readLines(files[["markdown"]])
+  for (heading in c("### Duplicate and Replicate Summary", "## Segment Diagnostics")) {
+    row <- match(heading, report)
+    expect_identical(report[row + 2L], "")
+    expect_match(report[row + 3L], "^\\| .+ \\|$")
+  }
   pdf_engine <- nzchar(Sys.which("pdflatex"))
   pandoc <- requireNamespace("rmarkdown", quietly = TRUE) && rmarkdown::pandoc_available()
   strict <- identical(Sys.getenv("CMCSTATR_REQUIRE_FULL_EXPORTS"), "true")

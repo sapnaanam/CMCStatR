@@ -50,7 +50,7 @@ jobs:
         timeout-minutes: 62
         shell: pwsh
         run: |
-          python .github/ci/windows-tex-benchmark.py
+          python .github/ci/windows-release-tex.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $work = Join-Path $env:RUNNER_TEMP 'cmcstatr-diagnostics'
           Join-Path $work 'texlive/bin/windows' >> $env:GITHUB_PATH

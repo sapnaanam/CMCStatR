@@ -52,6 +52,13 @@ cmc_export_results <- function(result, output_dir, audit_exports = TRUE) {
     stringsAsFactors = FALSE
   )
   data_quality <- .cmc_input_audit_table(result$input_audit)
+  checksum <- data_quality$Metric == "Cleaned-data SHA-256"
+  data_quality$Value[checksum] <- sub(
+    "^([0-9a-fA-F]{32})([0-9a-fA-F]{32})$",
+    "\\1\\\\allowbreak{}\\2", data_quality$Value[checksum]
+  )
+  replicate_display <- result$input_audit$replicates$table
+  names(replicate_display) <- gsub("_", " ", names(replicate_display), fixed = TRUE)
   md <- file.path(output_dir, "CMCStatR_report.md")
   lines <- c(
     "# CMCStatR analysis report", "",
@@ -60,10 +67,10 @@ cmc_export_results <- function(result, output_dir, audit_exports = TRUE) {
     "### Cleaned Data Preview: First 10 Rows", markdown_table(result$input_audit$preview$first), "",
     "### Cleaned Data Preview: Last 10 Rows", markdown_table(result$input_audit$preview$last), "",
     "### Removed Data", if (nrow(result$cleaned$removed)) markdown_table(result$cleaned$removed) else "No rows were removed.", "",
-    "### Duplicate and Replicate Summary", sprintf("Replicate observations: %d. Replicate concentrations: %s.", result$input_audit$replicates$number_of_replicates, if (length(result$input_audit$replicates$concentrations)) paste(result$input_audit$replicates$concentrations, collapse = ", ") else "none"), markdown_table(result$input_audit$replicates$table), "",
+    "### Duplicate and Replicate Summary", sprintf("Replicate observations: %d. Replicate concentrations: %s.", result$input_audit$replicates$number_of_replicates, if (length(result$input_audit$replicates$concentrations)) paste(result$input_audit$replicates$concentrations, collapse = ", ") else "none"), "", markdown_table(replicate_display), "",
     "## Primary Result", ifelse(is.na(result$primary_estimate), "No statistically significant primary CMC.", sprintf("Segmented CMC: %.6g", result$primary_estimate)), "",
     "## Segmented Regression", markdown_table(segmented_summary), "",
-    "## Segment Diagnostics", "Observations with concentration less than or equal to the estimated CMC are reported below the CMC; remaining observations are reported above it.", markdown_table(result$segment_diagnostics), "",
+    "## Segment Diagnostics", "Observations with concentration less than or equal to the estimated CMC are reported below the CMC; remaining observations are reported above it.", "", markdown_table(result$segment_diagnostics), "",
     "## Bootstrap Summary", markdown_table(bootstrap_summary), "",
     "## Leave-One-Out Summary", markdown_table(loo_summary), "",
     "## Model Comparison", markdown_table(result$comparison), "",

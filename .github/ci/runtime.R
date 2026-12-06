@@ -34,7 +34,19 @@ stopifnot(nrow(z) == 1L, nrow(s) == 1L, is.na(z$absolute_error),
 
 book <- system.file("extdata", "example_CMC.xlsx", package = "CMCStatR")
 x <- cmc_analyze(book, bootstrap_reps = 200L, seed = 42L)
-dir <- tempfile("cmc-scientific-export-")
+dir <- args[[2L]]
+options(tinytex.clean = FALSE, tinytex.install_packages = FALSE)
+if (.Platform$OS.type == "windows") {
+  root <- normalizePath(file.path(Sys.getenv("RUNNER_TEMP"), "cmcstatr-diagnostics", "texlive"),
+                        winslash = "/", mustWork = TRUE)
+  options(tinytex.tlmgr.path = file.path(root, "bin/windows/tlmgr.bat"))
+  paths <- c(Sys.which(c("pdflatex", "makeindex", "kpsewhich")),
+             vapply(c("booktabs.sty", "footnote.sty", "xkeyval.sty", "pcrr8t.tfm", "pcrr8c.tfm"),
+                    function(f) system2("kpsewhich", f, stdout = TRUE)[1L], character(1L)))
+  print(paths)
+  stopifnot(all(startsWith(tolower(normalizePath(paths, winslash = "/", mustWork = TRUE)),
+                           paste0(tolower(root), "/"))))
+}
 cmc_export_results(x, dir)
 files <- file.path(dir, c("CMCStatR_results.xlsx", "CMCStatR_report.md",
                          "CMCStatR_report.html", "CMCStatR_report.docx",
