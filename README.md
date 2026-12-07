@@ -8,8 +8,10 @@ absorbance data using linear concentration.
 ## Install from an archive
 
 1. Install [R](https://cran.r-project.org/) 4.0.0 or later and open R or RStudio.
-2. Download the [published source archive](https://github.com/sapnaanam/CMCStatR/releases/download/v1.3.1/CMCStatR_1.3.1.tar.gz).
-   For independent v1.3.2 testing, use the candidate archive supplied to you.
+2. Open the [v1.3.2 release](https://github.com/sapnaanam/CMCStatR/releases/tag/v1.3.2)
+   and download [CMCStatR_1.3.2.tar.gz](https://github.com/sapnaanam/CMCStatR/releases/download/v1.3.2/CMCStatR_1.3.2.tar.gz).
+   The [SHA-256 manifest](https://github.com/sapnaanam/CMCStatR/releases/download/v1.3.2/SHA256SUMS.txt)
+   is available alongside the archive.
 3. Run the commands below. Select the downloaded CMCStatR archive in the file chooser.
 
 ```r
@@ -78,14 +80,35 @@ results**. Extract the ZIP from your browser's download folder.
 
 ## Optional reports
 
-Excel, Markdown, figures and audit files are included in the standard export.
-For HTML and Word, install `rmarkdown` and [Pandoc](https://pandoc.org/installing.html).
-RStudio may already provide Pandoc. Check with `rmarkdown::pandoc_available()`.
-PDF also needs a working LaTeX installation with `pdflatex` visible to R.
-For example, install `tinytex` and run `tinytex::install_tinytex()`.
-The representative PDF uses `booktabs.sty` and `footnote.sty` among other
-LaTeX resources. Restart R and export again after setup. If an optional report
-is omitted, see `report_rendering_note.txt` inside the ZIP.
+The standard download includes Excel, Markdown, figures and audit files.
+Set up the optional tools below if you also want HTML, Word or PDF.
+
+1. **HTML and Word:** Install the R package `rmarkdown`. These formats also
+   require Pandoc, a separate document converter. RStudio may already provide a
+   copy. If the check returns `FALSE`, install [Pandoc](https://pandoc.org/installing.html),
+   restart R or RStudio, and run the check again.
+
+```r
+install.packages("rmarkdown")
+rmarkdown::pandoc_available()
+```
+
+2. **PDF:** Keep `rmarkdown` and Pandoc, and install a LaTeX distribution.
+   [TinyTeX](https://yihui.org/tinytex/) is one option. Installing the R package
+   `tinytex` gives you the installer function. Run the second command to install
+   the separate LaTeX distribution. If you already have working LaTeX, you can use it.
+
+```r
+install.packages("tinytex")
+tinytex::install_tinytex()
+```
+
+   Restart R or RStudio and run `Sys.which("pdflatex")`. A nonempty path means
+   R can find the PDF engine. LaTeX also needs the report's style files, including
+   `booktabs.sty` and `footnote.sty`.
+
+Run the export or download again after setup. If an optional report is missing,
+open `report_rendering_note.txt` inside the results folder or ZIP for the reason.
 
 ## What the analysis returns
 
@@ -159,7 +182,7 @@ CMCStatR is distributed under the [MIT license](LICENSE.md).
 
 ## Citation
 
-Anam, Sapna and Ghulam Akbar, Rubina (2026). CMCStatR: Critical Micelle Concentration Analysis from UV-Visible Data. R package version 1.3.1.
+Anam, Sapna and Ghulam Akbar, Rubina (2026). CMCStatR: Critical Micelle Concentration Analysis from UV-Visible Data. R package version 1.3.2.
 
 Run `citation("CMCStatR")` after installation for the current recommended
 citation.
