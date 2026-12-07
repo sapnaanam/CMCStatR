@@ -2,6 +2,7 @@
 
 ![R version](https://img.shields.io/badge/R-%3E%3D%204.0-276DC3?logo=r)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24946518.svg)](https://doi.org/10.5281/zenodo.24946518)
 CMCStatR analyzes critical micelle concentration (CMC) from UV-Visible
 absorbance data using linear concentration.
 
@@ -180,9 +181,19 @@ Rubina Ghulam Akbar: [ORCID 0009-0005-6723-0390](https://orcid.org/0009-0005-672
 
 CMCStatR is distributed under the [MIT license](LICENSE.md).
 
+## Zenodo publication and archival information
+
+CMCStatR v1.3.2 was archived on Zenodo on December 7, 2026. The
+[Zenodo record](https://zenodo.org/records/24946519) contains the same
+source archive and SHA-256 manifest as the
+[GitHub v1.3.2 release](https://github.com/sapnaanam/CMCStatR/releases/tag/v1.3.2).
+
+- [Version-specific DOI](https://doi.org/10.5281/zenodo.24946519)
+  identifies the exact v1.3.2 archive. Use it when citing this version.
+- [Concept DOI](https://doi.org/10.5281/zenodo.24946518)
+  identifies CMCStatR across archived versions and resolves to the latest
+  published version on Zenodo.
+
 ## Citation
 
-Anam, Sapna and Ghulam Akbar, Rubina (2026). CMCStatR: Critical Micelle Concentration Analysis from UV-Visible Data. R package version 1.3.2.
-
-Run `citation("CMCStatR")` after installation for the current recommended
-citation.
+Anam, S., & Ghulam Akbar, R. (2026). CMCStatR: Critical Micelle Concentration Analysis from UV-Visible Data (Version 1.3.2) [Computer software]. Zenodo. [https://doi.org/10.5281/zenodo.24946519](https://doi.org/10.5281/zenodo.24946519)
